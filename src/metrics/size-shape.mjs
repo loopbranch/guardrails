@@ -230,13 +230,19 @@ const nameOf = (ts, node) => {
 
 const functionsOf = (ts, root) => {
   const functions = [];
-  const walk = (node) => {
-    if (ts.isFunctionLike(node) && nameOf(ts, node) !== undefined) {
-      functions.push(node);
+  const walk = (node, coveredByFunction) => {
+    let covered = coveredByFunction;
+    if (ts.isFunctionLike(node)) {
+      const name = nameOf(ts, node);
+      // 外层深度已包含匿名回调中的大括号，只有没有外层度量时才单独报告。
+      if (name !== undefined || (!covered && node.body !== undefined)) {
+        functions.push({ node, name });
+        covered = true;
+      }
     }
-    ts.forEachChild(node, walk);
+    ts.forEachChild(node, (child) => walk(child, covered));
   };
-  walk(root);
+  walk(root, false);
   return functions;
 };
 
@@ -245,14 +251,15 @@ export const measureSource = (ts, text, file, kind = 'ts') => {
   const scriptKind = kind === 'tsx' || file.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKind);
   const metrics = [];
-  for (const node of functionsOf(ts, source)) {
+  for (const { node, name } of functionsOf(ts, source)) {
     const position = source.getLineAndCharacterOfPosition(node.getStart());
-    const name = nameOf(ts, node);
-    metrics.push({ metric: 'complexity', file, line: position.line + 1, name, value: complexityOf(ts, node) });
+    if (name !== undefined) {
+      metrics.push({ metric: 'complexity', file, line: position.line + 1, name, value: complexityOf(ts, node) });
+    }
     const fingerprint = createHash('sha256').update(node.getText(source).replaceAll('\r\n', '\n')).digest('hex');
-    metrics.push({ metric: 'depth', file, line: position.line + 1, name, value: depthOf(ts, node), fingerprint });
+    metrics.push({ metric: 'depth', file, line: position.line + 1, name: name ?? '匿名函数', value: depthOf(ts, node), fingerprint });
     // 与 function-lines 规则一致：只统计块体函数，表达式体箭头不参与行数度量。
-    if (node.body !== undefined && ts.isBlock(node.body)) {
+    if (name !== undefined && node.body !== undefined && ts.isBlock(node.body)) {
       metrics.push({
         metric: 'function-lines',
         file,

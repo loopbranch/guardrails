@@ -53,6 +53,13 @@ test('函数行数不计空行与注释', () => {
   assert.equal(valueOf(source, 'function-lines')[0], 4);
 });
 
+test('代码深度包含未被外层函数覆盖的匿名函数', () => {
+  const body = '{ if (ready) { for (const item of items) { while (ready) { if (item) { if (ready) { if (valid) { save(item); } } } } } } }';
+  const source = `export default () => ${body}; items.map(() => ${body});`;
+  assert.deepEqual(valueOf(source, 'depth'), [7, 7]);
+  assert.deepEqual(valueOf(source, 'complexity'), []);
+});
+
 test('条件子项数展开逻辑表达式', () => {
   const source = ['const decide = (a, b, c, d) => {', '  if (a && b || c || d) {', '    return 1;', '  }', '};'].join('\n');
   assert.equal(valueOf(source, 'condition-width')[0], 4);

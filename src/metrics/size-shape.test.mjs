@@ -24,19 +24,27 @@ test('圈复杂度按 cmetrics 口径计入 else 与嵌套回调', () => {
   assert.equal(valueOf(nested, 'complexity')[0], 2);
 });
 
-test('代码深度统计控制块嵌套层数', () => {
+test('代码深度沿函数体、对象和对象方法累计语法大括号', () => {
   const source = [
-    'const deep = (a, b) => {',
-    '  if (a) {',
-    '    for (const item of b) {',
-    '      while (a) {',
-    '        switch (a) { default: break; }',
+    'const copyMediaOrigins = () => {',
+    '  return {',
+    '    /** @returns {{a:{b:{c:{d:number}}}}} */',
+    '    projectOrigins(project) {',
+    '      for (const sequence of project.sequences) {',
+    '        for (const track of sequence.tracks) {',
+    '          for (const clip of track.clips) {',
+    '            if (clip.assetId) { save(clip); }',
+    '          }',
+    '        }',
     '      }',
-    '    }',
-    '  }',
+    '    },',
+    '  };',
     '};',
   ].join('\n');
-  assert.equal(valueOf(source, 'depth')[0], 4);
+  assert.deepEqual(valueOf(source, 'depth'), [7, 5]);
+  assert.deepEqual(valueOf('const shallow = () => { /* {{{ */ return "{{{"; };', 'depth'), [1]);
+  assert.deepEqual(valueOf('/** @returns {{a:{b:{c:{d:{e:number}}}}}} */\nfunction answer() { return 1; }', 'depth'), [1]);
+  assert.deepEqual(valueOf('const template = () => \`{{{ ${{ x: 1 }} ${{ y: 2 }}\`;', 'depth'), [2]);
 });
 
 test('函数行数不计空行与注释', () => {

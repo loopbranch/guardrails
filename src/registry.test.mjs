@@ -33,9 +33,10 @@ test('阈值覆盖只允许收紧', () => {
   assert.equal(effectiveThreshold(20, 15), 15);
 });
 
-test('strict profile 保留迁移前的阈值', () => {
+test('strict profile 提供项目使用的阈值', () => {
   const profile = loadProfile('strict');
   assert.equal(profile.metrics.ts.complexity, 20);
   assert.equal(profile.metrics.js['function-lines'], 100);
-  assert.equal(profile.metrics.ts.depth, 4);
+  assert.equal(profile.metrics.ts.depth, 6);
+  assert.equal(profile.metrics.js.depth, 6);
 });

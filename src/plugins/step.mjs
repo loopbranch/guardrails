@@ -55,7 +55,7 @@ export const verdictOfStep = ({ task, files, findings, skipped }) => {
   return verdictOf({ findings, unsupported });
 };
 
-export const runStep = (task) => {
+export const runStep = (task, { filterFindings = (findings) => findings } = {}) => {
   if (!TASKS.includes(task)) {
     throw new Error(`未知任务：${task}`);
   }
@@ -69,7 +69,9 @@ export const runStep = (task) => {
     process.stdout.write('结论：skip（没有已声明语言的文件）\n');
     return;
   }
-  const { findings, skipped } = collect({ task, files, cwd });
+  const result = collect({ task, files, cwd });
+  const findings = filterFindings(result.findings, files);
+  const { skipped } = result;
   const sarif = buildSarif({ toolName: TOOL.name, toolVersion: TOOL.version, findings, skipped });
   process.stdout.write(`${JSON.stringify(sarif)}\n`);
   const verdict = verdictOfStep({ task, files, findings, skipped });

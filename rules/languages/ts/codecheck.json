@@ -780,17 +780,17 @@
     },
     {
       "id": "CC-050",
-      "title": "代码块嵌套不超过 4 层",
+      "title": "限制大括号与控制块的嵌套深度",
       "severity": "建议",
       "languages": [
         "TypeScript",
         "JavaScript"
       ],
-      "summary": "嵌套过深的代码难以阅读和修改。代码块最多嵌套 4 层，超过时用提前返回或提取函数减少层级。",
+      "summary": "嵌套过深的代码难以阅读和修改。CodeCheck 大括号度量最多 6 层，ESLint 控制块最多 4 层。超过时用提前返回或提取函数减少层级。",
       "correct": "for (const batch of batches) {\n  if (batch.done) {\n    continue;\n  }\n  settleBatch(batch);\n}",
       "incorrect": "for (const batch of batches) {\n  if (!batch.done) {\n    for (const entry of batch.entries) {\n      if (entry.overdue) {\n        if (entry.valid) {\n          settle(entry); // 第 5 层\n        }\n      }\n    }\n  }\n}",
       "execution": {
-        "method": "ESLint `max-depth: 4`"
+        "method": "CodeCheck depth 统计函数语法范围内的大括号最大嵌套（含函数体、对象字面量和内部函数，排除注释与字面量文本），默认阈值 6；ESLint `max-depth: 4` 另行检测控制块嵌套"
       },
       "category": "metric",
       "metric": "depth"

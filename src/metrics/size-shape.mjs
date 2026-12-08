@@ -1,5 +1,6 @@
 // 规模与结构度量：圈复杂度、代码深度、函数行数、条件子项数。
 // 口径与 tools/eslint-plugin-aigc 的 cmetrics-complexity、function-lines、max-conditionals 对齐。
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { metricResult } from '../sarif.mjs';
@@ -29,23 +30,6 @@ const loadTypeScript = () => {
 };
 
 const LOGICAL_ASSIGN_OPERATORS = new Set(['AmpersandAmpersandEqualsToken', 'BarBarEqualsToken', 'QuestionQuestionEqualsToken']);
-
-/** 与 ESLint max-depth 一致：else if 不额外增加一层，with 语句计入。 */
-const isDepthBlock = (ts, node) => {
-  if (ts.isIfStatement(node)) {
-    return !ts.isIfStatement(node.parent);
-  }
-  return (
-    ts.isForStatement(node) ||
-    ts.isForInStatement(node) ||
-    ts.isForOfStatement(node) ||
-    ts.isWhileStatement(node) ||
-    ts.isDoStatement(node) ||
-    ts.isSwitchStatement(node) ||
-    ts.isTryStatement(node) ||
-    ts.isWithStatement(node)
-  );
-};
 
 const operatorKind = (ts, binary) => {
   return ts.SyntaxKind[binary.operatorToken.kind];
@@ -105,21 +89,32 @@ export const complexityOf = (ts, root) => {
   return total;
 };
 
-/** 代码深度：控制块最大嵌套层数。 */
+/** 按语法 token 统计大括号嵌套，包含函数体及内部方法，跳过注释和字面量文本。 */
 export const depthOf = (ts, root) => {
+  const source = root.getSourceFile();
+  let depth = 0;
   let max = 0;
-  const walk = (node, depth) => {
-    const next = isDepthBlock(ts, node) ? depth + 1 : depth;
-    if (next > max) {
-      max = next;
+  const walk = (node) => {
+    switch (node.kind) {
+      case ts.SyntaxKind.OpenBraceToken:
+      case ts.SyntaxKind.TemplateHead:
+        depth += 1;
+        max = Math.max(max, depth);
+        break;
+      case ts.SyntaxKind.CloseBraceToken:
+      case ts.SyntaxKind.TemplateTail:
+        depth -= 1;
+        break;
+      // TemplateMiddle 同时关闭上一处插值、开启下一处插值，深度净变化为零。
+      default:
+        for (const child of node.getChildren(source)) {
+          if (!ts.isJSDoc(child)) {
+            walk(child);
+          }
+        }
     }
-    ts.forEachChild(node, (child) => {
-      if (!ts.isFunctionLike(child)) {
-        walk(child, next);
-      }
-    });
   };
-  walk(root, 0);
+  walk(root);
   return max;
 };
 
@@ -247,14 +242,15 @@ const functionsOf = (ts, root) => {
 
 /** 对单个文件计算全部指标值；返回值供 SARIF 判定与测试使用。 */
 export const measureSource = (ts, text, file, kind = 'ts') => {
-  const scriptKind = kind === 'tsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const scriptKind = kind === 'tsx' || file.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKind);
   const metrics = [];
   for (const node of functionsOf(ts, source)) {
     const position = source.getLineAndCharacterOfPosition(node.getStart());
     const name = nameOf(ts, node);
     metrics.push({ metric: 'complexity', file, line: position.line + 1, name, value: complexityOf(ts, node) });
-    metrics.push({ metric: 'depth', file, line: position.line + 1, name, value: depthOf(ts, node) });
+    const fingerprint = createHash('sha256').update(node.getText(source).replaceAll('\r\n', '\n')).digest('hex');
+    metrics.push({ metric: 'depth', file, line: position.line + 1, name, value: depthOf(ts, node), fingerprint });
     // 与 function-lines 规则一致：只统计块体函数，表达式体箭头不参与行数度量。
     if (node.body !== undefined && ts.isBlock(node.body)) {
       metrics.push({
@@ -301,6 +297,7 @@ export const measureFiles = ({ files, thresholds, ids = Object.keys(METRIC_NAMES
           threshold,
           unit: METRIC_UNITS[item.metric],
           displayName: `${METRIC_NAMES[item.metric]}（${item.name}）`,
+          ...(item.metric === 'depth' ? { details: { name: item.name, fingerprint: item.fingerprint } } : {}),
         }),
       );
     }

@@ -37,7 +37,7 @@ const toResult = (finding) => {
   return result;
 };
 
-export const metricResult = ({ ruleId, file, line, metric, value, threshold, unit, displayName }) => {
+export const metricResult = ({ ruleId, file, line, metric, value, threshold, unit, displayName, details }) => {
   const label = displayName ?? metric;
   return toResult({
     ruleId,
@@ -45,7 +45,7 @@ export const metricResult = ({ ruleId, file, line, metric, value, threshold, uni
     message: `${label}=${value}，阈值 ${threshold} ${unit}`,
     file,
     line,
-    properties: { metric, value, threshold, unit },
+    properties: { metric, value, threshold, unit, ...details },
   });
 };
 
